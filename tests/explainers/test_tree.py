@@ -2066,6 +2066,22 @@ def test_xgboost_dart_regression():
     assert np.allclose(shap_values.sum(1) + explainer.expected_value, model.predict(X), atol=1e-4)
 
 
+def test_xgboost_dropout_tree_weights():
+    """Dropout rescales whole trees, so the parsed leaf values must be multiplied by the tree weights."""
+    xgboost = pytest.importorskip("xgboost")
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(200, 4))
+    y = 2 * X[:, 0] + X[:, 1] * X[:, 2]
+    model = xgboost.XGBRegressor(n_estimators=20, max_depth=3, booster="dart", rate_drop=0.5, random_state=0)
+    model.fit(X, y)
+
+    # background data makes the explainer use the parsed trees instead of XGBoost's own SHAP values
+    explainer = shap.TreeExplainer(model, X[:50])
+    shap_values = explainer.shap_values(X, check_additivity=False)
+    np.testing.assert_allclose(shap_values.sum(1) + explainer.expected_value, model.predict(X), atol=1e-4)
+
+
 def test_feature_perturbation_refactoring():
     X, y = sklearn.datasets.make_regression(n_samples=100, n_features=10, random_state=0)
     model = sklearn.ensemble.RandomForestRegressor().fit(X, y)
