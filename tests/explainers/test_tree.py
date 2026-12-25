@@ -2066,20 +2066,35 @@ def test_xgboost_dart_regression():
     assert np.allclose(shap_values.sum(1) + explainer.expected_value, model.predict(X), atol=1e-4)
 
 
-def test_xgboost_dropout_tree_weights():
+@pytest.mark.parametrize("normalize_type", ["tree", "forest"])
+@pytest.mark.parametrize("objective", ["reg:squarederror", "binary:logistic", "multi:softprob"])
+def test_xgboost_dropout_tree_weights(objective, normalize_type):
     """Dropout rescales whole trees, so the parsed leaf values must be multiplied by the tree weights."""
     xgboost = pytest.importorskip("xgboost")
 
     rng = np.random.default_rng(0)
     X = rng.normal(size=(200, 4))
     y = 2 * X[:, 0] + X[:, 1] * X[:, 2]
-    model = xgboost.XGBRegressor(n_estimators=20, max_depth=3, booster="dart", rate_drop=0.5, random_state=0)
-    model.fit(X, y)
+    params = {
+        "booster": "dart",
+        "rate_drop": 0.5,
+        "normalize_type": normalize_type,
+        "max_depth": 3,
+        "objective": objective,
+        "seed": 0,
+    }
+    if objective == "binary:logistic":
+        y = (y > 0).astype(int)
+    elif objective == "multi:softprob":
+        y = np.digitize(y, [-1, 1])
+        params["num_class"] = 3
+    model = xgboost.train(params, xgboost.DMatrix(X, label=y), num_boost_round=20)
 
     # background data makes the explainer use the parsed trees instead of XGBoost's own SHAP values
     explainer = shap.TreeExplainer(model, X[:50])
     shap_values = explainer.shap_values(X, check_additivity=False)
-    np.testing.assert_allclose(shap_values.sum(1) + explainer.expected_value, model.predict(X), atol=1e-4)
+    margin = model.predict(xgboost.DMatrix(X), output_margin=True)
+    np.testing.assert_allclose(shap_values.sum(1) + explainer.expected_value, margin, atol=1e-4)
 
 
 def test_feature_perturbation_refactoring():
