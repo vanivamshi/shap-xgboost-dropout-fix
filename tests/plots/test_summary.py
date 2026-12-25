@@ -165,18 +165,27 @@ def test_summary_binary_multiclass(background):
 
 @pytest.mark.mpl_image_compare
 def test_summary_multiclass_explanation():
-    """Check summary plot with multiclass model with explanation as input."""
-    xgboost = pytest.importorskip("xgboost")
+    """Check summary plot with multiclass explanation as input."""
+    # fixed values rather than a trained model, whose trees can differ between library versions
+    mean_abs_shap = np.array(  # (n_features, n_classes)
+        [
+            [0.4080, 0.2289, 0.0945],
+            [0.1427, 0.4226, 0.2872],
+            [0.2440, 0.2504, 0.0896],
+            [0.2009, 0.2589, 0.1670],
+            [0.2263, 0.0699, 0.6876],
+        ]
+    )
     n_samples = 100
-    n_features = 5
-    n_classes = 3
-    np.random.seed(0)  # for reproducibility
-    X = np.random.randn(n_samples, n_features)
-    y = np.random.randint(0, n_classes, n_samples)
+    n_features, n_classes = mean_abs_shap.shape
+    X = np.random.default_rng(0).normal(size=(n_samples, n_features))
     feature_names = [f"Feature {i + 1}" for i in range(n_features)]
-    model = xgboost.XGBClassifier(n_estimators=10, random_state=0, tree_method="exact", base_score=0.5).fit(X, y)
-    explainer = shap.TreeExplainer(model)
-    shap_values = explainer(X)
+    signs = np.where(np.arange(n_samples) % 2 == 0, 1, -1)
+    shap_values = shap.Explanation(
+        values=signs[:, None, None] * mean_abs_shap,
+        base_values=np.zeros((n_samples, n_classes)),
+        data=X,
+    )
     fig = plt.figure()
     shap.summary_plot(shap_values, X, feature_names=feature_names, show=False)
     fig = plt.gcf()

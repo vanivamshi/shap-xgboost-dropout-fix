@@ -2084,11 +2084,13 @@ def test_xgboost_dropout_tree_weights(objective, normalize_type):
         "seed": 0,
     }
     if objective == "binary:logistic":
-        y = (y > 0).astype(int)
+        label = (y > 0).astype(int)
     elif objective == "multi:softprob":
-        y = np.digitize(y, [-1, 1])
+        label = np.digitize(y, [-1, 1])
         params["num_class"] = 3
-    model = xgboost.train(params, xgboost.DMatrix(X, label=y), num_boost_round=20)
+    else:
+        label = y
+    model = xgboost.train(params, xgboost.DMatrix(X, label=label), num_boost_round=20)
 
     # background data makes the explainer use the parsed trees instead of XGBoost's own SHAP values
     explainer = shap.TreeExplainer(model, X[:50])
